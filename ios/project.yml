@@ -1,0 +1,27 @@
+name: ChiaoHu
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  ChiaoHu:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: 巧虎
+        CFBundleShortVersionString: "0.0.1"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nate.chiaohu
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+schemes:
+  ChiaoHu:
+    build:
+      targets: {ChiaoHu: all}
