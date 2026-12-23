@@ -1,0 +1,14 @@
+name: Build unsigned iOS IPA
+on: [workflow_dispatch]
+jobs:
+  build:
+    defaults: {run: {working-directory: ios}}
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - run: xcodebuild -project ChiaoHu.xcodeproj -scheme ChiaoHu -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - run: mkdir -p dist/Payload && ditto build/Build/Products/Release-iphoneos/ChiaoHu.app dist/Payload/ChiaoHu.app && cd dist && zip -qry ChiaoHu-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: {name: ChiaoHu-unsigned-IPA, path: ios/dist/ChiaoHu-unsigned.ipa}
