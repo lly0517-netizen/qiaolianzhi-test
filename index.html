@@ -1,0 +1,55 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>巧連智</title><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang TC",sans-serif;background:#102119;color:#fff;min-height:100dvh}
+header{padding:calc(14px + env(safe-area-inset-top)) 18px 8px;display:flex;align-items:center;gap:12px}
+header h1{font-size:clamp(26px,6vw,40px);margin:0;color:#ffd36b}
+.back{border:0;background:#ffd36b;color:#173c49;font-weight:900;font-size:20px;border-radius:999px;padding:10px 18px;min-height:52px}
+.grid{display:grid;gap:14px;padding:14px 18px calc(18px + env(safe-area-inset-bottom));grid-template-columns:repeat(2,1fr);max-width:1000px;margin:0 auto}
+@media(min-width:700px){.grid{grid-template-columns:repeat(3,1fr)}}
+.card{border:0;border-radius:24px;padding:20px 14px;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#173c49;touch-action:manipulation}
+.card:active{transform:scale(.96)}
+.card .ic{font-size:56px}.card b{font-size:clamp(19px,4.5vw,25px)}.card small{font-size:15px;opacity:.75}
+.tabs{display:flex;gap:10px;padding:6px 18px;flex-wrap:wrap;max-width:1000px;margin:0 auto}#months{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}.mcard{border:3px solid transparent;background:#1c3327;color:#fff;border-radius:18px;padding:0;overflow:hidden;flex:0 0 132px;text-align:center}.mcard.on{border-color:#ffd36b}.mcard img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}.mcard span{display:block;padding:8px 4px;font-weight:900;font-size:15px}
+.tab{border:2px solid #ffd36b;background:transparent;color:#ffd36b;font-weight:900;font-size:18px;border-radius:999px;padding:10px 20px;min-height:52px}
+.tab.on{background:#ffd36b;color:#173c49}
+.ep{border:0;border-radius:20px;overflow:hidden;background:#1c3327;color:#fff;padding:0;text-align:left;touch-action:manipulation}
+.ep:active{transform:scale(.97)}
+.ep .cov{height:110px;display:flex;align-items:center;justify-content:center;font-size:52px}
+.ep p{margin:10px 12px 14px;font-size:17px;font-weight:700;line-height:1.4}
+.player{max-width:1000px;margin:0 auto;padding:14px 18px}
+.screen{aspect-ratio:16/9;background:linear-gradient(135deg,#f59e0b,#ec4899);border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:64px}
+.screen b{font-size:22px}
+.controls{display:flex;gap:12px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.controls button{border:0;background:#ffd36b;color:#173c49;font-weight:900;font-size:19px;border-radius:999px;padding:14px 26px;min-height:60px}
+.note{max-width:1000px;margin:0 auto;padding:0 18px 20px;color:#a7c4b5;font-size:14px;line-height:1.6}
+.hide{display:none}
+</style></head><body>
+<header><button class="back hide" id="back">← 返回</button><h1 id="title">🐯 巧連智</h1></header>
+<section id="home"><div class="grid" id="cats"></div>
+<p class="note">這是照盒子版做的 App 介面測試：六大分類、點進去是目錄、點封面直接播。分類圖示與封面是原網站官方圖片；正式版會像盒子一樣在 App 裡讀你的會員目錄，不會跳去原網頁。</p></section>
+<section id="lib" class="hide"><div class="tabs" id="eds"></div><div class="tabs" id="months"></div><div class="grid" id="eps"></div></section>
+<section id="play" class="hide"><div class="player"><div class="screen">🐯<b id="playTitle"></b></div>
+<div class="controls"><button>⏮ 上一集</button><button id="pp">⏸ 暫停</button><button>下一集 ⏭</button><button>⛶ 全螢幕</button></div>
+<p class="note">正式版：點封面直接全螢幕播放、播完自動連播下一集、左右滑快轉、點一下暫停出選單，跟盒子版一樣，只是改手指操作。</p></div></section>
+<script>
+const B='https://challenge.benesse.com.tw/web_assets/images/';const CATS=[['月刊學習影音','看影片和唱歌',B+'m02.svg','#fde68a'],['月刊有聲書','聽月刊故事',B+'m01.svg','#bbf7d0'],['每週主題','找本週的活動','https://benesse-challenge-bucket.s3.ap-northeast-1.amazonaws.com/WeeklyTheme/18/index_17956640924502.svg','#bfdbfe'],['巧連智 PLUS','探索學習專區',B+'m03-monthly-update.svg','#fbcfe8'],['遊戲樂園','開啟互動遊戲',B+'m04.svg','#ddd6fe'],['奇酷網影音','看奇酷網影片',B+'m05.svg','#fed7aa']];
+const EDS=['寶寶版','幼幼版','學習版'],MONTHS=['2026年09月號','2026年10月號','2026年11月號','2026年12月號'];
+const S='https://benesse-challenge-bucket.s3.ap-northeast-1.amazonaws.com/MonthlyLearnVideo/';const EPS=[[S+'255/17616200293397.jpg','Viva la vida 我是巧虎'],[S+'255/17458108993799.jpg','啊，牙齒掉了！'],[S+'253/17616186937367.jpg','Apple Song'],[S+'253/17616185465226.jpg','我會說對不起'],[S+'252/17616181829009.jpg','頭兒肩膀膝腳趾'],[S+'252/17616181831864.jpg','我會擦鼻涕遮口鼻'],[S+'251/17616178183638.jpg','坐好吃飯'],[S+'251/17616178181191.jpg','拳頭體操']];
+const $=id=>document.getElementById(id);let stack=['home'];
+function show(id,title){['home','lib','play'].forEach(s=>$(s).classList.toggle('hide',s!==id));$('title').textContent=title;$('back').classList.toggle('hide',id==='home');window.scrollTo(0,0);}
+$('cats').innerHTML=CATS.map((c,i)=>`<button class="card" style="background:${c[3]}" onclick="openLib(${i})"><img src="${c[2]}" alt="${c[0]}" style="width:min(38vw,150px);height:auto"><b>${c[0]}</b><small>${c[1]}</small></button>`).join('');
+const COVERS={'寶寶版':'https://benesse-challenge-bucket.s3.ap-northeast-1.amazonaws.com/MonthlyAudiobook/Cover/17440085134320.webp','幼幼版':'https://benesse-challenge-bucket.s3.ap-northeast-1.amazonaws.com/MonthlyAudiobook/Cover/17442690509017.webp','學習版':'https://benesse-challenge-bucket.s3.ap-northeast-1.amazonaws.com/MonthlyAudiobook/Cover/17442550796993.webp'};
+let curEd='學習版',curMonth=3;
+function renderEps(){const off=(EDS.indexOf(curEd)*3+curMonth)%EPS.length;const list=EPS.slice(off).concat(EPS.slice(0,off));
+$('eps').innerHTML=list.map(e=>`<button class="ep" onclick="openPlay('${e[1]}')"><img src="${e[0]}" alt="${e[1]}" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block"><p>▶ ${e[1]}<br><small style="opacity:.7">${curEd}・${MONTHS[curMonth]}</small></p></button>`).join('');}
+function renderMonths(){$('months').innerHTML=MONTHS.map((m,j)=>`<button class="mcard ${j===curMonth?'on':''}" onclick="curMonth=${j};renderMonths();renderEps()"><img src="${COVERS[curEd]}" alt="${m}"><span>${m}</span></button>`).join('');}
+function openLib(i){stack.push('lib');$('eds').innerHTML=EDS.map(e=>`<button class="tab ${e===curEd?'on':''}" onclick="curEd='${e}';openLibKeep(this)">${e}</button>`).join('');
+renderMonths();renderEps();show('lib',CATS[i][0]);}
+function openLibKeep(el){pick(el);renderMonths();renderEps();}
+function pick(el){[...el.parentNode.children].forEach(c=>c.classList.remove('on'));el.classList.add('on');}
+function openPlay(t){stack.push('play');$('playTitle').textContent=t;show('play','播放中');}
+$('back').onclick=()=>{stack.pop();const prev=stack[stack.length-1]||'home';show(prev,prev==='home'?'🐯 巧連智':'目錄');};
+$('pp').onclick=e=>{e.target.textContent=e.target.textContent.includes('暫停')?'▶ 播放':'⏸ 暫停';};
+</script></body></html>
