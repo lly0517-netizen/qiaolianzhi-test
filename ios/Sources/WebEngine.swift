@@ -60,6 +60,10 @@ final class WebEngine: NSObject, ObservableObject {
         _ = try? await webView.evaluateJavaScript(catalogScript)
         let token = UUID().uuidString
         return await withCheckedContinuation { cont in
+            if let old = pending {   // 前一個請求未回就被新請求取代：先結束它，避免 continuation 洩漏/重入
+                pending = nil; watchdog?.cancel()
+                old.cont.resume(returning: (.timeout, []))
+            }
             pending = (token, cont)
             let wd = DispatchWorkItem { [weak self] in
                 guard let self, self.pending?.token == token else { return }
@@ -220,9 +224,12 @@ final class WebEngine: NSObject, ObservableObject {
 }
 
 extension WebEngine: WKNavigationDelegate, WKUIDelegate {
+    private var terminationReloads = 0
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        log("WebContent 程序終止，自動重載")
-        webView.reload()
+        terminationReloads += 1
+        log("WebContent 程序終止（第 \(terminationReloads) 次）")
+        UserDefaults.standard.set("webContentTerminated #\(terminationReloads)", forKey: "lastAction")
+        if terminationReloads <= 3 { webView.reload() }   // 上限防無限重載迴圈
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         log("導航失敗 \(error.localizedDescription)")

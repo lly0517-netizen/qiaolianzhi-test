@@ -28,11 +28,12 @@ struct ContentView: View {
             if model.screen == .home || model.screen == .catalog {
                 // 診斷鈕保留（POC 既有），家長門擋幼兒
                 Button("診斷") { showGate = true }
-                    .frame(minWidth: 64, minHeight: 64)
-                    .background(.black.opacity(0.6)).foregroundColor(.white)
-                    .clipShape(Circle()).padding()
+                    .frame(minWidth: 44, minHeight: 44).font(.caption.bold())
+                    .background(.black.opacity(0.35)).foregroundColor(.white)
+                    .clipShape(Circle()).padding(10).opacity(0.55)
             }
         }
+        .preferredColorScheme(.light)
         .alert("提示", isPresented: Binding(
             get: { model.alertText != nil },
             set: { if !$0 { model.alertText = nil } }
@@ -47,7 +48,7 @@ struct ContentView: View {
         .sheet(isPresented: $showDiag) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("診斷").font(.title.bold())
-                Text("版本 0.1.0 原生介面移植\n目錄擷取/全螢幕/連播待實機驗證")
+                Text("版本 0.1.1\n上次最後動作：\(UserDefaults.standard.string(forKey: \"lastAction\") ?? \"無\")\n上次是否正常結束：\(UserDefaults.standard.bool(forKey: \"cleanExit\") ? \"是\" : \"否（可能閃退）\")")
                 ScrollView {
                     Text(model.engine.diagLog.suffix(60).joined(separator: "\n"))
                         .font(.system(.caption, design: .monospaced))

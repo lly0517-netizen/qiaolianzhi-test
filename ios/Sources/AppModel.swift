@@ -18,13 +18,24 @@ final class AppModel: ObservableObject {
     @Published var playerTitle = ""
     @Published var playerCover = true          // 播放準備中遮罩（非中間畫面，首幀到就消失）
 
+    private var lastChooseAt = Date.distantPast
+    private var loadGeneration = 0
+
+    // 閃退麵包屑：每個動作先寫 UserDefaults，診斷頁看最後停在哪
+    func breadcrumb(_ action: String) {
+        UserDefaults.standard.set(action, forKey: "lastAction")
+        engine.log(action)
+    }
+
     init() {
+        UserDefaults.standard.set(false, forKey: "cleanExit")
         engine.onVideoEnded = { [weak self] in self?.playNext(auto: true) }
         engine.onVideoPlaying = { [weak self] in self?.playerCover = false }
     }
 
     // MARK: - 首頁分類（照 TvLibrary.open）
     func openCategory(_ cat: Category) {
+        breadcrumb("openCategory \(cat.title)")
         if cat.id == 4 {
             screen = .game
             engine.load(path: cat.route)
@@ -57,6 +68,10 @@ final class AppModel: ObservableObject {
 
     // MARK: - 目錄選擇（照 TvLibrary.choose）
     func choose(_ item: Item, index: Int) {
+        // 連點防護：0.6 秒內重複點擊忽略，避免狀態機重入
+        guard Date().timeIntervalSince(lastChooseAt) > 0.6 else { return }
+        lastChooseAt = Date()
+        breadcrumb("choose \(item.action) \(item.name) value=\(item.value ?? "nil")")
         guard var page = pages.last else { return }
         page.focusID = item.id
         pages[pages.count - 1] = page
@@ -96,6 +111,7 @@ final class AppModel: ObservableObject {
     }
 
     func back() {
+        breadcrumb("back pages=\(pages.count)")
         if pages.count <= 1 { screen = .home; pages = [] }
         else { pages.removeLast() }
     }
@@ -106,11 +122,15 @@ final class AppModel: ObservableObject {
     func loadTop() {
         guard let page = pages.last, case .remote(let kind, let path, let year) = page.kind else { return }
         let pageID = page.id
+        loadGeneration += 1
+        let generation = loadGeneration
+        breadcrumb("loadTop \(kind) \(path) year=\(year ?? "-")")
         if let cached = Self.cacheRead(kind: kind, path: path, year: year), !cached.isEmpty {
             setItems(pageID, cached, .success)     // 先顯示快取，再背景更新
         }
         Task { @MainActor in
             let (status, items) = await engine.fetchCatalog(kind: kind, path: path, year: year)
+            guard generation == loadGeneration else { return }   // 過期結果丟棄
             if status == .success || status == .partialFailure {
                 Self.cacheWrite(kind: kind, path: path, year: year, items: items)
                 engine.resetRelogin()
@@ -119,7 +139,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func setItems(_ pageID: UUID, _ items: [Item], _ status: CatalogStatus) {
+    private func setItems(_ pageID: UUID, _ rawItems: [Item], _ status: CatalogStatus) {
+        // 去重：重複 id 會讓 LazyVGrid 行為異常（閃退推測之一）
+        var seen = Set<String>(); let items = rawItems.filter { seen.insert($0.id).inserted }
         guard let i = pages.firstIndex(where: { $0.id == pageID }) else { return }
         if items.isEmpty, let old = pages[i].items, !old.isEmpty, status != .emptyValid {
             pages[i].status = status               // 更新失敗保留快取畫面
@@ -144,6 +166,7 @@ final class AppModel: ObservableObject {
 
     // MARK: - 播放 / 連播（原生管理：ended 切下一集）
     func startPlayback() {
+        breadcrumb("startPlayback index=\(playIndex)")
         guard playlist.indices.contains(playIndex), let path = playlist[playIndex].value else { return }
         playerTitle = playlist[playIndex].name
         playerCover = true

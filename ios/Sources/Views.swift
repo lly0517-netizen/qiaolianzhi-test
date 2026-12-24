@@ -1,5 +1,10 @@
 import SwiftUI
 
+// 深色模式下 .primary 會變白字、底色寫死淺色 → 全域改固定深色字
+let kInk = Color(red: 0.23, green: 0.16, blue: 0.10)
+let kInkSoft = Color(red: 0.42, green: 0.32, blue: 0.22)
+let kBg = Color(red: 1.0, green: 0.957, blue: 0.835)
+
 // 幼兒觸控目標 60–80pt：卡片/按鈕最小高度 76，返回/控制鈕 72。
 struct HomeView: View {
     @ObservedObject var model: AppModel
@@ -11,15 +16,15 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                Text("巧連智").font(.system(size: 40, weight: .heavy))
+                Text("巧連智").font(.system(size: 40, weight: .heavy)).foregroundColor(kInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(kCategories) { cat in
                         Button { model.openCategory(cat) } label: {
                             VStack(spacing: 8) {
                                 Image(cat.icon).resizable().scaledToFit().frame(height: 120)
-                                Text(cat.title).font(.title3.bold()).foregroundColor(.primary)
-                                Text(cat.detail).font(.subheadline).foregroundColor(.secondary)
+                                Text(cat.title).font(.title3.bold()).foregroundColor(kInk)
+                                Text(cat.detail).font(.subheadline.bold()).foregroundColor(kInkSoft)
                             }
                             .frame(maxWidth: .infinity, minHeight: 196)
                             .padding(12)
@@ -29,14 +34,14 @@ struct HomeView: View {
                     }
                 }
                 Button { model.openLoginHome() } label: {
-                    Text("巧連智官網／會員登入").font(.title3.bold())
+                    Text("巧連智官網／會員登入").font(.title3.bold()).foregroundColor(kInk)
                         .frame(maxWidth: .infinity, minHeight: 76)
                         .background(Color.white).cornerRadius(20)
                 }
             }
-            .padding(16)
+            .padding(16).padding(.bottom, 56)
         }
-        .background(Color(red: 1.0, green: 0.957, blue: 0.835))
+        .background(kBg)
     }
 }
 
@@ -58,11 +63,11 @@ struct CatalogView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Button { model.back() } label: {
-                    Text("‹ 返回").font(.title3.bold())
+                    Text("‹ 返回").font(.title3.bold()).foregroundColor(kInk)
                         .frame(minWidth: 104, minHeight: 72)
                         .background(Color.white).cornerRadius(18)
                 }
-                Text(page?.title ?? "").font(.title2.bold()).lineLimit(2)
+                Text(page?.title ?? "").font(.title2.bold()).foregroundColor(kInk).lineLimit(2)
                 Spacer()
             }
             .padding(12)
@@ -70,21 +75,21 @@ struct CatalogView: View {
                 if let items = page.items {
                     if items.isEmpty {
                         Spacer()
-                        Text(page.status?.userMessage ?? "目前沒有內容").font(.title3)
+                        Text(page.status?.userMessage ?? "目前沒有內容").font(.title3).foregroundColor(kInk)
                         if page.status == .notLoggedIn {
                             Button("前往登入") { model.openLoginHome() }
                                 .font(.title3.bold()).frame(minWidth: 180, minHeight: 72)
                                 .background(Color.orange).foregroundColor(.white).cornerRadius(18)
                         }
                         Button("重新載入") { model.loadTop() }
-                            .font(.title3.bold()).frame(minWidth: 180, minHeight: 72)
+                            .font(.title3.bold()).foregroundColor(kInk).frame(minWidth: 180, minHeight: 72)
                             .background(Color.white).cornerRadius(18)
                         Spacer()
                     } else {
                         ScrollViewReader { proxy in
                             ScrollView {
                                 LazyVGrid(columns: columns, spacing: 14) {
-                                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                                    ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
                                         Button { model.choose(item, index: idx) } label: {
                                             itemCard(item)
                                         }
@@ -101,12 +106,12 @@ struct CatalogView: View {
                 } else {
                     Spacer()
                     ProgressView().scaleEffect(1.6)
-                    Text("正在讀取巧連智內容…").font(.title3).padding(.top, 12)
+                    Text("正在讀取巧連智內容…").font(.title3).foregroundColor(kInk).padding(.top, 12)
                     Spacer()
                 }
             }
         }
-        .background(Color(red: 1.0, green: 0.957, blue: 0.835))
+        .background(kBg)
     }
 
     @ViewBuilder func itemCard(_ item: Item) -> some View {
@@ -119,21 +124,22 @@ struct CatalogView: View {
                         Color.white.overlay(ProgressView())
                     }
                 }
-                .frame(height: isPoster ? 150 : 110)
+                .frame(maxWidth: .infinity).frame(height: isPoster ? 150 : 110)
                 .clipped().cornerRadius(14)
             } else {
-                Image(kCategories[page?.category ?? 0].icon)
-                    .resizable().scaledToFit().frame(height: isPoster ? 110 : 76)
+                Image(kCategories.indices.contains(page?.category ?? 0) ? kCategories[page?.category ?? 0].icon : "cat_learn")
+                    .resizable().scaledToFit().frame(height: isPoster ? 84 : 52)
             }
-            Text(item.name).font(.headline).foregroundColor(.primary)
+            Text(item.name).font(.title2.bold()).foregroundColor(kInk)
                 .lineLimit(2).multilineTextAlignment(.center)
+                .minimumScaleFactor(0.7)
             if item.action == "login" {
                 Text("需登入").font(.caption.bold()).foregroundColor(.orange)
             } else if item.action == "blocked" {
                 Text("需會員方案").font(.caption.bold()).foregroundColor(.red)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: isPoster ? 216 : 168)
+        .frame(maxWidth: .infinity, minHeight: isPoster ? 216 : 150)
         .padding(10)
         .background(Color.white)
         .cornerRadius(20)
@@ -212,19 +218,19 @@ struct LoginView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("會員登入").font(.title2.bold())
+                Text("會員登入").font(.title2.bold()).foregroundColor(kInk)
                 Spacer()
                 Button("登入完成") { model.finishLogin() }
                     .font(.headline.bold()).frame(minWidth: 128, minHeight: 64)
                     .background(Color.orange).foregroundColor(.white).cornerRadius(16)
                 Button("取消") { model.finishLogin() }
-                    .font(.headline).frame(minWidth: 88, minHeight: 64)
+                    .font(.headline).foregroundColor(kInk).frame(minWidth: 88, minHeight: 64)
                     .background(Color.white).cornerRadius(16)
             }
             .padding(12)
             EngineWebView(engine: model.engine)
         }
-        .background(Color(red: 1.0, green: 0.957, blue: 0.835))
+        .background(kBg)
     }
 }
 
@@ -238,8 +244,8 @@ struct ParentGateView: View {
     @State private var wrong = false
     var body: some View {
         VStack(spacing: 18) {
-            Text("家長確認").font(.title.bold())
-            Text("\(a) + \(b) = ?").font(.largeTitle.bold())
+            Text("家長確認").font(.title.bold()).foregroundColor(kInk)
+            Text("\(a) + \(b) = ?").font(.largeTitle.bold()).foregroundColor(kInk)
             TextField("答案", text: $input)
                 .keyboardType(.numberPad).font(.title)
                 .multilineTextAlignment(.center)
@@ -252,9 +258,9 @@ struct ParentGateView: View {
             }
             .font(.title3.bold()).frame(minWidth: 180, minHeight: 64)
             .background(Color.orange).foregroundColor(.white).cornerRadius(16)
-            Button("取消") { dismiss() }.frame(minHeight: 56)
+            Button("取消") { dismiss() }.foregroundColor(kInk).frame(minHeight: 56)
         }
         .padding(24)
-        .background(Color(red: 1.0, green: 0.957, blue: 0.835))
+        .background(kBg)
     }
 }
