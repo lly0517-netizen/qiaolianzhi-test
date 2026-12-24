@@ -34,12 +34,12 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: - 首頁分類（照 TvLibrary.open）
-    func openCategory(_ cat: Category) {
+    @MainActor func openCategory(_ cat: Category) {
         breadcrumb("openCategory \(cat.title)")
         if cat.id == 4 {
             screen = .game
             engine.load(path: cat.route)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.engine.prepareGame() }
+            Task { @MainActor in try? await Task.sleep(nanoseconds: 1_200_000_000); self.engine.prepareGame() }
             return
         }
         pages = []
@@ -60,14 +60,14 @@ final class AppModel: ObservableObject {
         screen = .catalog
     }
 
-    func openLoginHome() {
+    @MainActor func openLoginHome() {
         screen = .login(returnPath: "/")
         engine.load(path: "/")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { self.engine.openLogin() }
+        Task { @MainActor in try? await Task.sleep(nanoseconds: 1_000_000_000); self.engine.openLogin() }
     }
 
     // MARK: - 目錄選擇（照 TvLibrary.choose）
-    func choose(_ item: Item, index: Int) {
+    @MainActor func choose(_ item: Item, index: Int) {
         // 連點防護：0.6 秒內重複點擊忽略，避免狀態機重入
         guard Date().timeIntervalSince(lastChooseAt) > 0.6 else { return }
         lastChooseAt = Date()
@@ -91,8 +91,10 @@ final class AppModel: ObservableObject {
         case "issues": push("\(item.name)　›　期數", "audio-issues", item.value ?? "")
         case "plus", "kids": push(item.name, item.action, item.value ?? "")
         case "children":
-            pages.append(Page(title: "\(item.name)　›　故事", kind: .children(items: item.children ?? []),
-                              category: cat, items: item.children ?? []))
+            var seen = Set<String>()
+            let kids = (item.children ?? []).filter { seen.insert($0.id).inserted }
+            pages.append(Page(title: "\(item.name)　›　故事", kind: .children(items: kids),
+                              category: cat, items: kids))
         case "play":
             let plays = (page.items ?? []).filter { $0.action == "play" }
             playlist = plays.isEmpty ? [item] : plays
@@ -102,7 +104,7 @@ final class AppModel: ObservableObject {
             if case .remote(_, let path, _) = page.kind {
                 screen = .login(returnPath: path)
                 engine.load(path: path)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { self.engine.openLogin() }
+                Task { @MainActor in try? await Task.sleep(nanoseconds: 1_000_000_000); self.engine.openLogin() }
             }
         case "blocked":
             alertText = "此內容需要符合官網的會員方案"
@@ -110,16 +112,16 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func back() {
+    @MainActor func back() {
         breadcrumb("back pages=\(pages.count)")
         if pages.count <= 1 { screen = .home; pages = [] }
         else { pages.removeLast() }
     }
 
-    func goHome() { screen = .home; pages = [] }
+    @MainActor func goHome() { screen = .home; pages = [] }
 
     // MARK: - 目錄載入 + 本機快取
-    func loadTop() {
+    @MainActor func loadTop() {
         guard let page = pages.last, case .remote(let kind, let path, let year) = page.kind else { return }
         let pageID = page.id
         loadGeneration += 1
@@ -139,7 +141,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func setItems(_ pageID: UUID, _ rawItems: [Item], _ status: CatalogStatus) {
+    @MainActor private func setItems(_ pageID: UUID, _ rawItems: [Item], _ status: CatalogStatus) {
         // 去重：重複 id 會讓 LazyVGrid 行為異常（閃退推測之一）
         var seen = Set<String>(); let items = rawItems.filter { seen.insert($0.id).inserted }
         guard let i = pages.firstIndex(where: { $0.id == pageID }) else { return }
@@ -165,19 +167,19 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: - 播放 / 連播（原生管理：ended 切下一集）
-    func startPlayback() {
+    @MainActor func startPlayback() {
         breadcrumb("startPlayback index=\(playIndex)")
         guard playlist.indices.contains(playIndex), let path = playlist[playIndex].value else { return }
         playerTitle = playlist[playIndex].name
         playerCover = true
         screen = .player
         engine.load(path: path)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.engine.preparePlayer() }
+        Task { @MainActor in try? await Task.sleep(nanoseconds: 800_000_000); self.engine.preparePlayer() }
         // 遮罩保險：8 秒還沒收到 playing 也揭開，避免卡死
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.playerCover = false }
+        Task { @MainActor in try? await Task.sleep(nanoseconds: 8_000_000_000); self.playerCover = false }
     }
 
-    func playNext(auto: Bool) {
+    @MainActor func playNext(auto: Bool) {
         guard screen == .player else { return }
         if playIndex + 1 < playlist.count {
             playIndex += 1
@@ -187,22 +189,22 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func playPrevious() {
+    @MainActor func playPrevious() {
         guard playIndex > 0 else { return }
         playIndex -= 1
         startPlayback()
     }
 
-    func exitPlayer() {
+    @MainActor func exitPlayer() {
         screen = pages.isEmpty ? .home : .catalog   // 回原列表，focusID 捲回原位置
     }
 
-    func exitGame() {
+    @MainActor func exitGame() {
         engine.releaseGameLock()
         screen = .home
     }
 
-    func finishLogin() {
+    @MainActor func finishLogin() {
         if case .login(_) = screen {
             screen = pages.isEmpty ? .home : .catalog
             if !pages.isEmpty { loadTop() }         // 登入後重讀目錄

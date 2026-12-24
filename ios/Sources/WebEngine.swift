@@ -6,11 +6,11 @@ import WebKit
 final class WebEngine: NSObject, ObservableObject {
     let webView: WKWebView
     @Published var diagLog: [String] = []
-    var onVideoEnded: (() -> Void)?
-    var onVideoPlaying: (() -> Void)?
+    var onVideoEnded: (@MainActor () -> Void)?
+    var onVideoPlaying: (@MainActor () -> Void)?
 
     private var catalogScript: String = ""
-    private var pending: (token: String, cont: CheckedContinuation<(CatalogStatus, [Item]), Never>)?
+    private var pending: (token: String, box: ContinuationBox)?
     private var watchdog: DispatchWorkItem?
     private var lastEndedAt = Date.distantPast
     private var reloginCount = 0
@@ -45,32 +45,35 @@ final class WebEngine: NSObject, ObservableObject {
 
     func log(_ s: String) {
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
-        DispatchQueue.main.async { self.diagLog.append(f.string(from: Date()) + " " + s) }
+        DispatchQueue.main.async { self.diagLog.append(f.string(from: Date()) + " " + s); if self.diagLog.count > 200 { self.diagLog.removeFirst(self.diagLog.count - 200) } }
     }
 
-    func load(path: String) {
+    @MainActor func load(path: String) {
         guard let url = URL(string: kOrigin + path) else { return }
         webView.load(URLRequest(url: url))
     }
 
     // MARK: - 目錄擷取（Gemini 規格：observer 防抖、穩定兩次、只回一次、JS 15s / Swift 20s）
-    func fetchCatalog(kind: String, path: String, year: String?) async -> (CatalogStatus, [Item]) {
+    // 必須 MainActor：WKWebView 只能主執行緒碰；非隔離 async 會在背景執行緒跑，
+    // 與 script message handler（主執行緒）競態 pending → 目錄完成時崩（2026-12-24 錄影）
+    @MainActor func fetchCatalog(kind: String, path: String, year: String?) async -> (CatalogStatus, [Item]) {
         // 同頁已載入就直接讀，否則先導航；JS 端 observer 等 AJAX 穩定
         if webView.url?.path != path { load(path: path) }
         try? await Task.sleep(nanoseconds: 600_000_000)
         _ = try? await webView.evaluateJavaScript(catalogScript)
         let token = UUID().uuidString
         return await withCheckedContinuation { cont in
-            if let old = pending {   // 前一個請求未回就被新請求取代：先結束它，避免 continuation 洩漏/重入
+            let box = ContinuationBox(cont)
+            if let old = pending {   // 前一個請求未回就被新請求取代：先結束它
                 pending = nil; watchdog?.cancel()
-                old.cont.resume(returning: (.timeout, []))
+                old.box.resume((.timeout, []))
             }
-            pending = (token, cont)
+            pending = (token, box)
             let wd = DispatchWorkItem { [weak self] in
                 guard let self, self.pending?.token == token else { return }
                 self.pending = nil
                 self.log("目錄逾時 kind=\(kind) path=\(path)")
-                cont.resume(returning: (.timeout, []))
+                box.resume((.timeout, []))   // box 鎖保證只 resume 一次
             }
             watchdog = wd
             DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: wd)
@@ -81,16 +84,16 @@ final class WebEngine: NSObject, ObservableObject {
         }
     }
 
-    private func resolveCatalog(token: String, status: CatalogStatus, items: [Item]) {
+    @MainActor private func resolveCatalog(token: String, status: CatalogStatus, items: [Item]) {
         guard let p = pending, p.token == token else { return }   // 只回報一次，遲到丟棄
         pending = nil
         watchdog?.cancel()
         log("目錄 \(status.rawValue) \(items.count) 筆")
-        p.cont.resume(returning: (status, items))
+        p.box.resume((status, Array(items.prefix(240))))
     }
 
     // MARK: - 播放準備（盒子版 compactPlayer + startFilm，tap-to-play 無中間畫面）
-    func preparePlayer(attempt: Int = 0) {
+    @MainActor func preparePlayer(attempt: Int = 0) {
         let js = catalogScript + "\n(() => { if (!window.__ctvCatalog?.compactPlayer()) return '';"
             + "return document.querySelector('.ctv-film') ? 'film' : 'audio'; })()"
         webView.evaluateJavaScript(js) { [weak self] result, _ in
@@ -99,14 +102,14 @@ final class WebEngine: NSObject, ObservableObject {
             if kind == "film" || kind == "audio" {
                 self.webView.evaluateJavaScript("window.__ctvCatalog.startFilm()")
             } else if attempt < 25 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.preparePlayer(attempt: attempt + 1) }
+                Task { @MainActor in try? await Task.sleep(nanoseconds: 250_000_000); self.preparePlayer(attempt: attempt + 1) }
             } else {
                 self.log("播放器準備失敗（compactPlayer 找不到播放器）")
             }
         }
     }
 
-    func openLogin() {
+    @MainActor func openLogin() {
         webView.evaluateJavaScript(catalogScript + "\nwindow.__ctvCatalog?.openLogin()")
     }
 
@@ -118,12 +121,12 @@ final class WebEngine: NSObject, ObservableObject {
     func resetRelogin() { reloginCount = 0 }
 
     // MARK: - 遊戲：全螢幕 + 遊戲區鎖捲動（Grok 規格）
-    func prepareGame() {
+    @MainActor func prepareGame() {
         webView.scrollView.isScrollEnabled = false
         webView.scrollView.pinchGestureRecognizer?.isEnabled = false
         webView.evaluateJavaScript(Self.gameJS)
     }
-    func releaseGameLock() {
+    @MainActor func releaseGameLock() {
         webView.scrollView.isScrollEnabled = true
         webView.scrollView.pinchGestureRecognizer?.isEnabled = true
     }
@@ -136,15 +139,22 @@ final class WebEngine: NSObject, ObservableObject {
         }
     }
 
-    private func handle(_ body: Any) {
+    @MainActor private func handle(_ body: Any) {
         guard let d = body as? [String: Any], let type = d["type"] as? String else { return }
         switch type {
         case "catalog":
             let token = d["token"] as? String ?? ""
             let status = CatalogStatus(rawValue: d["status"] as? String ?? "") ?? .parseFailed
             var items: [Item] = []
-            if let raw = d["items"], let data = try? JSONSerialization.data(withJSONObject: raw) {
-                items = (try? JSONDecoder().decode([Item].self, from: data)) ?? []
+            if let raw = d["items"] as? [Any] {
+                // 逐筆安全解析：單筆異常丟該筆，不整批失敗；上限 240
+                for entry in raw.prefix(240) {
+                    guard JSONSerialization.isValidJSONObject(entry),
+                          let data = try? JSONSerialization.data(withJSONObject: entry),
+                          let item = try? JSONDecoder().decode(Item.self, from: data),
+                          !item.name.isEmpty, !item.action.isEmpty else { continue }
+                    items.append(item)
+                }
             }
             resolveCatalog(token: token, status: status, items: items)
         case "ended":
@@ -248,4 +258,15 @@ struct EngineWebView: UIViewRepresentable {
     let engine: WebEngine
     func makeUIView(context: Context) -> WKWebView { engine.webView }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+/// CheckedContinuation 只 resume 一次（鎖+旗標）：逾時/完成/取代競態也不重入崩潰
+final class ContinuationBox {
+    private let lock = NSLock()
+    private var cont: CheckedContinuation<(CatalogStatus, [Item]), Never>?
+    init(_ c: CheckedContinuation<(CatalogStatus, [Item]), Never>) { cont = c }
+    func resume(_ v: (CatalogStatus, [Item])) {
+        lock.lock(); let c = cont; cont = nil; lock.unlock()
+        c?.resume(returning: v)
+    }
 }

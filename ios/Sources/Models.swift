@@ -32,6 +32,22 @@ struct Item: Codable, Identifiable, Hashable {
     var image: String?
     var children: [Item]?
     var id: String { action + "|" + (value ?? "") + "|" + name }
+    enum CodingKeys: String, CodingKey { case name, action, value, image, children }
+    init(name: String, action: String, value: String?, image: String?, children: [Item]?) {
+        self.name = name; self.action = action; self.value = value
+        self.image = (image?.isEmpty == false) ? image : nil
+        self.children = children.map { Array($0.prefix(120)) }
+    }
+    // 容錯解碼：缺欄位/型別異常給預設，不整批失敗
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? nil ?? ""
+        action = (try? c.decodeIfPresent(String.self, forKey: .action)) ?? nil ?? ""
+        value = (try? c.decodeIfPresent(String.self, forKey: .value)) ?? nil
+        let img = (try? c.decodeIfPresent(String.self, forKey: .image)) ?? nil
+        image = (img?.isEmpty == false) ? img : nil
+        children = ((try? c.decodeIfPresent([Item].self, forKey: .children)) ?? nil).map { Array($0.prefix(120)) }
+    }
 }
 
 enum CatalogStatus: String {

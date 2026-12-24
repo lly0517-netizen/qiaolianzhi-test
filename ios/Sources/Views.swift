@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 
 // 深色模式下 .primary 會變白字、底色寫死淺色 → 全域改固定深色字
 let kInk = Color(red: 0.23, green: 0.16, blue: 0.10)
@@ -111,7 +112,7 @@ struct CatalogView: View {
                         ScrollViewReader { proxy in
                             ScrollView {
                                 LazyVGrid(columns: columns, spacing: 14) {
-                                    ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
+                                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                                         Button { model.choose(item, index: idx) } label: {
                                             itemCard(item)
                                         }
@@ -138,23 +139,23 @@ struct CatalogView: View {
 
     @ViewBuilder func itemCard(_ item: Item) -> some View {
         VStack(spacing: 8) {
-            if let img = item.image, let url = URL(string: img) {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        Color.white.overlay(ProgressView())
-                    }
-                }
-                .frame(maxWidth: .infinity).frame(height: isPoster ? 150 : 110)
-                .clipped().cornerRadius(14)
+            if item.action == "year" || item.action == "issues" {
+                // 年度卡純文字大字，不放大圖（寶寶臉裁切問題）
+                Text(item.name).font(.system(size: 34, weight: .heavy)).foregroundColor(kInk)
+                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, minHeight: 110)
+            } else if let img = item.image, let url = URL(string: img),
+                      url.scheme == "https", url.host != nil {
+                SafeRemoteImage(url: url, height: isPoster ? 150 : 110)
             } else {
                 Image(kCategories.indices.contains(page?.category ?? 0) ? kCategories[page?.category ?? 0].icon : "cat_learn")
                     .resizable().scaledToFit().frame(height: isPoster ? 84 : 52)
             }
-            Text(item.name).font(.title2.bold()).foregroundColor(kInk)
-                .lineLimit(2).multilineTextAlignment(.center)
-                .minimumScaleFactor(0.7)
+            if item.action != "year" && item.action != "issues" {
+                Text(item.name).font(.title2.bold()).foregroundColor(kInk)
+                    .lineLimit(2).multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.7)
+            }
             if item.action == "login" {
                 Text("需登入").font(.caption.bold()).foregroundColor(.orange)
             } else if item.action == "blocked" {
@@ -284,5 +285,48 @@ struct ParentGateView: View {
         }
         .padding(24)
         .background(kBg)
+    }
+}
+
+/// 降採樣遠端圖：AsyncImage 全尺寸解碼多卡同時載入會記憶體爆（奇酷載出後閃退推測）
+/// 改 ImageIO 縮圖（最長邊 600px）+ 快取 + 失敗 placeholder，永不崩
+struct SafeRemoteImage: View {
+    let url: URL
+    let height: CGFloat
+    @State private var image: UIImage?
+    @State private var failed = false
+    private static let cache = NSCache<NSURL, UIImage>()
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if failed {
+                Color(red: 0.96, green: 0.92, blue: 0.82)
+                    .overlay(Image(systemName: "photo").font(.largeTitle).foregroundColor(kInkSoft))
+            } else {
+                Color.white.overlay(ProgressView())
+            }
+        }
+        .frame(maxWidth: .infinity).frame(height: height)
+        .clipped().cornerRadius(14)
+        .task(id: url) {
+            if let hit = Self.cache.object(forKey: url as NSURL) { image = hit; return }
+            let loaded = await Self.load(url)
+            if Task.isCancelled { return }
+            if let loaded { Self.cache.setObject(loaded, forKey: url as NSURL); image = loaded }
+            else { failed = true }
+        }
+    }
+    private static func load(_ url: URL) async -> UIImage? {
+        await Task.detached(priority: .utility) {
+            guard let (data, resp) = try? await URLSession.shared.data(from: url),
+                  (resp as? HTTPURLResponse)?.statusCode == 200, data.count < 8_000_000,
+                  let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                         kCGImageSourceThumbnailMaxPixelSize: 600,
+                                         kCGImageSourceCreateThumbnailWithTransform: true]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+            return UIImage(cgImage: cg)
+        }.value
     }
 }
