@@ -1,0 +1,260 @@
+import SwiftUI
+
+// 幼兒觸控目標 60–80pt：卡片/按鈕最小高度 76，返回/控制鈕 72。
+struct HomeView: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.horizontalSizeClass) var sizeClass
+    var columns: [GridItem] {
+        // iPhone 直式 2 欄；iPad mini（regular）3 欄
+        Array(repeating: GridItem(.flexible(), spacing: 16), count: sizeClass == .regular ? 3 : 2)
+    }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Text("巧連智").font(.system(size: 40, weight: .heavy))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                LazyVGrid(columns: columns, spacing: 16) {
+                    ForEach(kCategories) { cat in
+                        Button { model.openCategory(cat) } label: {
+                            VStack(spacing: 8) {
+                                Image(cat.icon).resizable().scaledToFit().frame(height: 120)
+                                Text(cat.title).font(.title3.bold()).foregroundColor(.primary)
+                                Text(cat.detail).font(.subheadline).foregroundColor(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 196)
+                            .padding(12)
+                            .background(cat.color)
+                            .cornerRadius(24)
+                        }
+                    }
+                }
+                Button { model.openLoginHome() } label: {
+                    Text("巧連智官網／會員登入").font(.title3.bold())
+                        .frame(maxWidth: .infinity, minHeight: 76)
+                        .background(Color.white).cornerRadius(20)
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(red: 1.0, green: 0.957, blue: 0.835))
+    }
+}
+
+struct CatalogView: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.horizontalSizeClass) var sizeClass
+    var page: Page? { model.pages.last }
+    var isPoster: Bool {
+        guard let page else { return false }
+        if case .editions = page.kind { return true }
+        if case .remote(let kind, _, _) = page.kind { return kind == "learn-months" || kind == "audio-issues" }
+        return false
+    }
+    var columns: [GridItem] {
+        let n = sizeClass == .regular ? 3 : 2
+        return Array(repeating: GridItem(.flexible(), spacing: 14), count: n)
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button { model.back() } label: {
+                    Text("‹ 返回").font(.title3.bold())
+                        .frame(minWidth: 104, minHeight: 72)
+                        .background(Color.white).cornerRadius(18)
+                }
+                Text(page?.title ?? "").font(.title2.bold()).lineLimit(2)
+                Spacer()
+            }
+            .padding(12)
+            if let page {
+                if let items = page.items {
+                    if items.isEmpty {
+                        Spacer()
+                        Text(page.status?.userMessage ?? "目前沒有內容").font(.title3)
+                        if page.status == .notLoggedIn {
+                            Button("前往登入") { model.openLoginHome() }
+                                .font(.title3.bold()).frame(minWidth: 180, minHeight: 72)
+                                .background(Color.orange).foregroundColor(.white).cornerRadius(18)
+                        }
+                        Button("重新載入") { model.loadTop() }
+                            .font(.title3.bold()).frame(minWidth: 180, minHeight: 72)
+                            .background(Color.white).cornerRadius(18)
+                        Spacer()
+                    } else {
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                LazyVGrid(columns: columns, spacing: 14) {
+                                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                                        Button { model.choose(item, index: idx) } label: {
+                                            itemCard(item)
+                                        }
+                                        .id(item.id)
+                                    }
+                                }
+                                .padding(14)
+                            }
+                            .onAppear {
+                                if let focus = page.focusID { proxy.scrollTo(focus, anchor: .center) }
+                            }
+                        }
+                    }
+                } else {
+                    Spacer()
+                    ProgressView().scaleEffect(1.6)
+                    Text("正在讀取巧連智內容…").font(.title3).padding(.top, 12)
+                    Spacer()
+                }
+            }
+        }
+        .background(Color(red: 1.0, green: 0.957, blue: 0.835))
+    }
+
+    @ViewBuilder func itemCard(_ item: Item) -> some View {
+        VStack(spacing: 8) {
+            if let img = item.image, let url = URL(string: img) {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        Color.white.overlay(ProgressView())
+                    }
+                }
+                .frame(height: isPoster ? 150 : 110)
+                .clipped().cornerRadius(14)
+            } else {
+                Image(kCategories[page?.category ?? 0].icon)
+                    .resizable().scaledToFit().frame(height: isPoster ? 110 : 76)
+            }
+            Text(item.name).font(.headline).foregroundColor(.primary)
+                .lineLimit(2).multilineTextAlignment(.center)
+            if item.action == "login" {
+                Text("需登入").font(.caption.bold()).foregroundColor(.orange)
+            } else if item.action == "blocked" {
+                Text("需會員方案").font(.caption.bold()).foregroundColor(.red)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: isPoster ? 216 : 168)
+        .padding(10)
+        .background(Color.white)
+        .cornerRadius(20)
+    }
+}
+
+struct PlayerView: View {
+    @ObservedObject var model: AppModel
+    @State private var showControls = true
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            EngineWebView(engine: model.engine).ignoresSafeArea()
+            if model.playerCover {
+                VStack(spacing: 14) {
+                    Text(model.playerTitle).font(.title.bold()).foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                    ProgressView().tint(.white).scaleEffect(1.5)
+                    Text("正在準備播放…").foregroundColor(.white.opacity(0.8))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(red: 0.02, green: 0.043, blue: 0.031))
+                .ignoresSafeArea()
+            }
+            if showControls {
+                VStack {
+                    HStack {
+                        Button { model.exitPlayer() } label: {
+                            Text("‹ 回清單").font(.headline.bold())
+                                .frame(minWidth: 112, minHeight: 72)
+                                .background(Color.black.opacity(0.55)).foregroundColor(.white)
+                                .cornerRadius(18)
+                        }
+                        Spacer()
+                        Text(model.playerTitle).font(.headline).foregroundColor(.white)
+                            .lineLimit(1).padding(.horizontal, 10)
+                            .background(Color.black.opacity(0.4)).cornerRadius(12)
+                        Spacer()
+                        Button { model.playNext(auto: false) } label: {
+                            Text("下一集 ›").font(.headline.bold())
+                                .frame(minWidth: 112, minHeight: 72)
+                                .background(Color.black.opacity(0.55)).foregroundColor(.white)
+                                .cornerRadius(18)
+                        }
+                        .opacity(model.playIndex + 1 < model.playlist.count ? 1 : 0.35)
+                    }
+                    Spacer()
+                }
+                .padding(14)
+            }
+        }
+        .onTapGesture { withAnimation { showControls.toggle() } }
+        .statusBarHidden(true)
+    }
+}
+
+struct GameView: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            EngineWebView(engine: model.engine).ignoresSafeArea()
+            // 離開遊戲需長按（家長門）：幼兒誤觸不會跳出
+            Text("長按離開")
+                .font(.caption.bold())
+                .frame(minWidth: 88, minHeight: 64)
+                .background(Color.black.opacity(0.45)).foregroundColor(.white)
+                .cornerRadius(16).padding(12)
+                .onLongPressGesture(minimumDuration: 1.2) { model.exitGame() }
+        }
+        .statusBarHidden(true)
+    }
+}
+
+struct LoginView: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("會員登入").font(.title2.bold())
+                Spacer()
+                Button("登入完成") { model.finishLogin() }
+                    .font(.headline.bold()).frame(minWidth: 128, minHeight: 64)
+                    .background(Color.orange).foregroundColor(.white).cornerRadius(16)
+                Button("取消") { model.finishLogin() }
+                    .font(.headline).frame(minWidth: 88, minHeight: 64)
+                    .background(Color.white).cornerRadius(16)
+            }
+            .padding(12)
+            EngineWebView(engine: model.engine)
+        }
+        .background(Color(red: 1.0, green: 0.957, blue: 0.835))
+    }
+}
+
+/// 家長門：簡單算術，擋幼兒進診斷/設定
+struct ParentGateView: View {
+    var onPass: () -> Void
+    @Environment(\.dismiss) var dismiss
+    @State private var a = Int.random(in: 6...19)
+    @State private var b = Int.random(in: 3...9)
+    @State private var input = ""
+    @State private var wrong = false
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("家長確認").font(.title.bold())
+            Text("\(a) + \(b) = ?").font(.largeTitle.bold())
+            TextField("答案", text: $input)
+                .keyboardType(.numberPad).font(.title)
+                .multilineTextAlignment(.center)
+                .frame(width: 180, height: 64)
+                .background(Color.white).cornerRadius(14)
+            if wrong { Text("不對，再試一次").foregroundColor(.red) }
+            Button("確定") {
+                if Int(input) == a + b { dismiss(); onPass() }
+                else { wrong = true; input = ""; a = Int.random(in: 6...19); b = Int.random(in: 3...9) }
+            }
+            .font(.title3.bold()).frame(minWidth: 180, minHeight: 64)
+            .background(Color.orange).foregroundColor(.white).cornerRadius(16)
+            Button("取消") { dismiss() }.frame(minHeight: 56)
+        }
+        .padding(24)
+        .background(Color(red: 1.0, green: 0.957, blue: 0.835))
+    }
+}

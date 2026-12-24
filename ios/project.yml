@@ -6,15 +6,17 @@ targets:
   ChiaoHu:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Resources, Assets.xcassets]
     info:
       path: Resources/Info.plist
       properties:
         CFBundleName: ChiaoHu
         CFBundleDisplayName: ChiaoHu
-        CFBundleShortVersionString: "0.0.1"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "2"
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nate.chiaohu
@@ -22,6 +24,7 @@ targets:
         SWIFT_VERSION: "5.0"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 schemes:
   ChiaoHu:
     build:
