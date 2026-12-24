@@ -14,6 +14,7 @@ final class WebEngine: NSObject, ObservableObject {
     private var watchdog: DispatchWorkItem?
     private var lastEndedAt = Date.distantPast
     private var reloginCount = 0
+    var terminationReloads = 0
 
     override init() {
         let cfg = WKWebViewConfiguration()
@@ -224,7 +225,6 @@ final class WebEngine: NSObject, ObservableObject {
 }
 
 extension WebEngine: WKNavigationDelegate, WKUIDelegate {
-    private var terminationReloads = 0
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         terminationReloads += 1
         log("WebContent 程序終止（第 \(terminationReloads) 次）")

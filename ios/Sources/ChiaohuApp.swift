@@ -16,6 +16,12 @@ struct ContentView: View {
     @State private var showGate = false
     @State private var showDiag = false
 
+    private var diagSummary: String {
+        let last = UserDefaults.standard.string(forKey: "lastAction") ?? "無"
+        let clean = UserDefaults.standard.bool(forKey: "cleanExit") ? "是" : "否（可能閃退）"
+        return "版本 0.1.1\n上次最後動作：" + last + "\n上次是否正常結束：" + clean
+    }
+
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             switch model.screen {
@@ -48,7 +54,7 @@ struct ContentView: View {
         .sheet(isPresented: $showDiag) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("診斷").font(.title.bold())
-                Text("版本 0.1.1\n上次最後動作：\(UserDefaults.standard.string(forKey: \"lastAction\") ?? \"無\")\n上次是否正常結束：\(UserDefaults.standard.bool(forKey: \"cleanExit\") ? \"是\" : \"否（可能閃退）\")")
+                Text(verbatim: diagSummary)
                 ScrollView {
                     Text(model.engine.diagLog.suffix(60).joined(separator: "\n"))
                         .font(.system(.caption, design: .monospaced))

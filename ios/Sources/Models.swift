@@ -9,16 +9,17 @@ struct Category: Identifiable {
     let route: String
     let icon: String
     let color: Color
+    let pill: Color
 }
 
 // 順序/名稱/路由/顏色照盒子版 MainActivity.java TITLES/DETAILS/ROUTES/CATEGORY_COLORS
 let kCategories: [Category] = [
-    .init(id: 0, title: "月刊學習影音", detail: "看影片和唱歌", route: "/monthly_learn", icon: "cat_learn", color: Color(red: 1.0, green: 0.914, blue: 0.686)),
-    .init(id: 1, title: "月刊有聲書", detail: "聽月刊故事", route: "/monthly_audiobook", icon: "cat_audio", color: Color(red: 1.0, green: 0.878, blue: 0.812)),
-    .init(id: 2, title: "每週主題", detail: "找本週的活動", route: "/weekly_theme", icon: "cat_weekly", color: Color(red: 0.871, green: 0.937, blue: 0.827)),
-    .init(id: 3, title: "巧連智 PLUS", detail: "探索學習專區", route: "/benesse_plus", icon: "cat_plus", color: Color(red: 0.929, green: 0.894, blue: 0.980)),
-    .init(id: 4, title: "遊戲樂園", detail: "開啟互動遊戲", route: "/game/map", icon: "cat_game", color: Color(red: 1.0, green: 0.875, blue: 0.875)),
-    .init(id: 5, title: "奇酷網影音", detail: "看奇酷網影片", route: "/kidscool_video", icon: "cat_kids", color: Color(red: 0.863, green: 0.933, blue: 0.976)),
+    .init(id: 0, title: "月刊學習影音", detail: "看影片和唱歌", route: "/monthly_learn", icon: "cat_learn", color: Color(red: 1.0, green: 0.914, blue: 0.686), pill: Color(red: 0.96, green: 0.62, blue: 0.72)),
+    .init(id: 1, title: "月刊有聲書", detail: "聽月刊故事", route: "/monthly_audiobook", icon: "cat_audio", color: Color(red: 1.0, green: 0.878, blue: 0.812), pill: Color(red: 0.98, green: 0.66, blue: 0.25)),
+    .init(id: 2, title: "本週主題", detail: "找本週的活動", route: "/weekly_theme", icon: "cat_weekly", color: Color(red: 0.871, green: 0.937, blue: 0.827), pill: Color(red: 0.45, green: 0.62, blue: 0.92)),
+    .init(id: 3, title: "巧連智PLUS", detail: "探索學習專區", route: "/benesse_plus", icon: "cat_plus", color: Color(red: 0.929, green: 0.894, blue: 0.980), pill: Color(red: 0.35, green: 0.65, blue: 0.88)),
+    .init(id: 4, title: "遊戲樂園", detail: "開啟互動遊戲", route: "/game/map", icon: "cat_game", color: Color(red: 1.0, green: 0.875, blue: 0.875), pill: Color(red: 0.42, green: 0.78, blue: 0.58)),
+    .init(id: 5, title: "奇酷網影音", detail: "看奇酷網影片", route: "/kidscool_video", icon: "cat_kids", color: Color(red: 0.863, green: 0.933, blue: 0.976), pill: Color(red: 0.72, green: 0.55, blue: 0.85)),
 ]
 
 // TvLibrary.VERSIONS

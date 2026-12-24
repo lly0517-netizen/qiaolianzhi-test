@@ -21,22 +21,44 @@ struct HomeView: View {
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(kCategories) { cat in
                         Button { model.openCategory(cat) } label: {
-                            VStack(spacing: 8) {
-                                Image(cat.icon).resizable().scaledToFit().frame(height: 120)
-                                Text(cat.title).font(.title3.bold()).foregroundColor(kInk)
-                                Text(cat.detail).font(.subheadline.bold()).foregroundColor(kInkSoft)
+                            // 盒子原版：橫式膠囊卡，圖示左、名稱白字在彩色膠囊內、副標深色字在下方
+                            VStack(spacing: 10) {
+                                HStack(spacing: -14) {
+                                    Image(cat.icon).resizable().scaledToFit()
+                                        .frame(width: sizeClass == .regular ? 104 : 68,
+                                               height: sizeClass == .regular ? 104 : 68)
+                                        .zIndex(1)
+                                    Text(cat.title)
+                                        .font(.system(size: sizeClass == .regular ? 28 : 19, weight: .heavy))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1).minimumScaleFactor(0.6)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: sizeClass == .regular ? 72 : 52)
+                                        .padding(.leading, 16)
+                                        .background(cat.pill)
+                                        .clipShape(Capsule())
+                                }
+                                Text(cat.detail)
+                                    .font(sizeClass == .regular ? .title3 : .subheadline)
+                                    .foregroundColor(kInk)
+                                    .lineLimit(1).minimumScaleFactor(0.8)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 196)
+                            .frame(maxWidth: .infinity, minHeight: sizeClass == .regular ? 196 : 148)
                             .padding(12)
                             .background(cat.color)
                             .cornerRadius(24)
                         }
                     }
                 }
-                Button { model.openLoginHome() } label: {
-                    Text("巧連智官網／會員登入").font(.title3.bold()).foregroundColor(kInk)
-                        .frame(maxWidth: .infinity, minHeight: 76)
-                        .background(Color.white).cornerRadius(20)
+                HStack {
+                    Button { model.openLoginHome() } label: {
+                        Text("巧連智官網／會員登入").font(.title3).foregroundColor(kInk)
+                            .padding(.horizontal, 24).frame(minHeight: 64)
+                            .background(Color.white.opacity(0.6))
+                            .overlay(Capsule().stroke(kInkSoft.opacity(0.5), lineWidth: 1))
+                            .clipShape(Capsule())
+                    }
+                    Spacer()
                 }
             }
             .padding(16).padding(.bottom, 56)
