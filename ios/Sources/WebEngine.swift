@@ -6,6 +6,10 @@ import WebKit
 final class WebEngine: NSObject, ObservableObject {
     let webView: WKWebView
     @Published var diagLog: [String] = []
+    @Published var playerTime = 0.0
+    @Published var playerDuration = 0.0
+    @Published var playerPaused = true
+    private var pollTask: Task<Void, Never>?
     var onVideoEnded: (@MainActor () -> Void)?
     var onVideoPlaying: (@MainActor () -> Void)?
 
@@ -108,6 +112,41 @@ final class WebEngine: NSObject, ObservableObject {
             }
         }
     }
+
+    // MARK: - 原生播放控制（盒子版 media/timeline 移植：暫停、±10秒、進度）
+    // 影片可能在主頁 .ctv-film video 或同源 iframe 內，逐一找第一個有 duration 的
+    private static let videoJS = """
+    (() => { const find = d => { try { const vs=[...d.querySelectorAll('video')];
+      const v = vs.find(x => x.duration > 0) || vs[0]; if (v) return v;
+      for (const f of d.querySelectorAll('iframe')) { const r = f.contentDocument && find(f.contentDocument); if (r) return r; }
+      } catch (_) {} return null; }; return find(document); })()
+    """
+    @MainActor func togglePlay() {
+        webView.evaluateJavaScript("(() => { const v = \(Self.videoJS); if (!v) return ''; v.paused ? v.play() : v.pause(); return v.paused ? 'paused' : 'playing'; })()")
+    }
+    @MainActor func seekBy(_ delta: Double) {
+        webView.evaluateJavaScript("(() => { const v = \(Self.videoJS); if (v && isFinite(v.duration)) v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + (\(delta)))); })()")
+    }
+    @MainActor func seek(to time: Double) {
+        webView.evaluateJavaScript("(() => { const v = \(Self.videoJS); if (v && isFinite(v.duration)) v.currentTime = Math.min(v.duration, Math.max(0, \(time))); })()")
+    }
+    @MainActor func startPlayerPolling() {
+        stopPlayerPolling()
+        pollTask = Task { @MainActor in
+            while !Task.isCancelled {
+                let js = "(() => { const v = \(Self.videoJS); return v ? [v.currentTime||0, isFinite(v.duration)?v.duration:0, v.paused?1:0].join(':') : ''; })()"
+                if let r = try? await webView.evaluateJavaScript(js), let str = r as? String {
+                    let parts = str.split(separator: ":").compactMap { Double($0) }
+                    if parts.count == 3 {
+                        playerTime = parts[0]; playerDuration = parts[1]; playerPaused = parts[2] > 0
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+    }
+    @MainActor func pausePlayer() { webView.evaluateJavaScript("(() => { const v = \(Self.videoJS); if (v) v.pause(); })()") }
+    @MainActor func stopPlayerPolling() { pollTask?.cancel(); pollTask = nil }
 
     @MainActor func openLogin() {
         webView.evaluateJavaScript(catalogScript + "\nwindow.__ctvCatalog?.openLogin()")

@@ -114,7 +114,7 @@ struct CatalogView: View {
                                 LazyVGrid(columns: columns, spacing: 14) {
                                     ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                                         Button { model.choose(item, index: idx) } label: {
-                                            itemCard(item)
+                                            itemCard(item, index: idx)
                                         }
                                         .id(item.id)
                                     }
@@ -137,21 +137,35 @@ struct CatalogView: View {
         .background(kBg)
     }
 
-    @ViewBuilder func itemCard(_ item: Item) -> some View {
+    // 盒子原版 EDITION_COLORS（TvLibrary.java:46）
+    static let editionColors: [Color] = [
+        Color(red: 1.0, green: 0.898, blue: 0.753), Color(red: 1.0, green: 0.898, blue: 0.882),
+        Color(red: 0.894, green: 0.937, blue: 0.820), Color(red: 0.863, green: 0.925, blue: 0.976),
+        Color(red: 0.933, green: 0.890, blue: 0.965)]
+    static let editionSymbols = ["teddybear.fill", "hare.fill", "cat.fill", "bird.fill", "graduationcap.fill"]
+
+    @ViewBuilder func itemCard(_ item: Item, index: Int) -> some View {
+        let isEdition = item.action == "learn-group" || item.action == "audio-group"
+        let isYear = item.action == "year" || item.action == "issues"
+        let hasRealImage = item.image.flatMap { URL(string: $0) }.map { $0.scheme == "https" && $0.host != nil } ?? false
         VStack(spacing: 8) {
-            if item.action == "year" || item.action == "issues" {
-                // 年度卡純文字大字，不放大圖（寶寶臉裁切問題）
+            if isEdition {
+                // 每版本不同色+角色符號（盒子 art_edition_1..5 本機缺檔，以原版 EDITION_COLORS 區分）
+                Image(systemName: Self.editionSymbols[index % Self.editionSymbols.count])
+                    .font(.system(size: 56)).foregroundColor(kInkSoft)
+                    .frame(height: 84)
+            } else if isYear {
+                Image(systemName: "calendar").font(.system(size: 40)).foregroundColor(kInkSoft)
                 Text(item.name).font(.system(size: 34, weight: .heavy)).foregroundColor(kInk)
                     .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.6)
-                    .frame(maxWidth: .infinity, minHeight: 110)
-            } else if let img = item.image, let url = URL(string: img),
-                      url.scheme == "https", url.host != nil {
+            } else if hasRealImage, let img = item.image, let url = URL(string: img) {
                 SafeRemoteImage(url: url, height: isPoster ? 150 : 110)
             } else {
+                // 無真封面：小圖示+大字，不放巨大假圖
                 Image(kCategories.indices.contains(page?.category ?? 0) ? kCategories[page?.category ?? 0].icon : "cat_learn")
-                    .resizable().scaledToFit().frame(height: isPoster ? 84 : 52)
+                    .resizable().scaledToFit().frame(height: 64)
             }
-            if item.action != "year" && item.action != "issues" {
+            if !isYear {
                 Text(item.name).font(.title2.bold()).foregroundColor(kInk)
                     .lineLimit(2).multilineTextAlignment(.center)
                     .minimumScaleFactor(0.7)
@@ -164,18 +178,26 @@ struct CatalogView: View {
         }
         .frame(maxWidth: .infinity, minHeight: isPoster ? 216 : 150)
         .padding(10)
-        .background(Color.white)
+        .background(isEdition || isYear ? Self.editionColors[index % Self.editionColors.count] : Color.white)
         .cornerRadius(20)
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(red: 0.843, green: 0.667, blue: 0.514), lineWidth: 1))
     }
 }
 
 struct PlayerView: View {
     @ObservedObject var model: AppModel
     @State private var showControls = true
+    @State private var hideTask: Task<Void, Never>?
+    @State private var scrubbing = false
+    @State private var scrubValue = 0.0
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             EngineWebView(engine: model.engine).ignoresSafeArea()
+            // 透明觸控層在 WebView 之上：點畫面切換控制列（WebView 會吃掉 SwiftUI tap）
+            Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                .onTapGesture { toggleControls() }
             if model.playerCover {
                 VStack(spacing: 14) {
                     Text(model.playerTitle).font(.title.bold()).foregroundColor(.white)
@@ -186,36 +208,94 @@ struct PlayerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(red: 0.02, green: 0.043, blue: 0.031))
                 .ignoresSafeArea()
+                .allowsHitTesting(false)
             }
-            if showControls {
-                VStack {
-                    HStack {
-                        Button { model.exitPlayer() } label: {
-                            Text("‹ 回清單").font(.headline.bold())
-                                .frame(minWidth: 112, minHeight: 72)
-                                .background(Color.black.opacity(0.55)).foregroundColor(.white)
-                                .cornerRadius(18)
-                        }
-                        Spacer()
-                        Text(model.playerTitle).font(.headline).foregroundColor(.white)
-                            .lineLimit(1).padding(.horizontal, 10)
-                            .background(Color.black.opacity(0.4)).cornerRadius(12)
-                        Spacer()
-                        Button { model.playNext(auto: false) } label: {
-                            Text("下一集 ›").font(.headline.bold())
-                                .frame(minWidth: 112, minHeight: 72)
-                                .background(Color.black.opacity(0.55)).foregroundColor(.white)
-                                .cornerRadius(18)
-                        }
-                        .opacity(model.playIndex + 1 < model.playlist.count ? 1 : 0.35)
+            // 返回鈕永遠可見、永遠最上層，不可被 WebView/遮罩蓋住
+            VStack {
+                HStack {
+                    Button { model.exitPlayer() } label: {
+                        Text("‹ 回清單").font(.headline.bold())
+                            .frame(minWidth: 112, minHeight: 64)
+                            .background(Color.black.opacity(0.65)).foregroundColor(.white)
+                            .cornerRadius(18)
                     }
                     Spacer()
+                    if showControls {
+                        Text(model.playerTitle).font(.headline).foregroundColor(.white)
+                            .lineLimit(1).padding(.horizontal, 10).frame(minHeight: 48)
+                            .background(Color.black.opacity(0.5)).cornerRadius(12)
+                    }
+                    Spacer()
+                    Color.clear.frame(width: 112, height: 64)
                 }
-                .padding(14)
+                Spacer()
+                if showControls { bottomBar }
+            }
+            .padding(14)
+        }
+        .statusBarHidden(true)
+        .onAppear { scheduleHide(); model.engine.startPlayerPolling() }
+        .onDisappear { hideTask?.cancel(); model.engine.stopPlayerPolling() }
+    }
+
+    var bottomBar: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                Text(clock(scrubbing ? scrubValue : model.engine.playerTime))
+                    .font(.caption.bold()).foregroundColor(.white).frame(width: 52)
+                Slider(value: Binding(
+                    get: { scrubbing ? scrubValue : model.engine.playerTime },
+                    set: { scrubValue = $0 }),
+                    in: 0...max(model.engine.playerDuration, 1),
+                    onEditingChanged: { editing in
+                        scrubbing = editing
+                        if !editing { model.engine.seek(to: scrubValue); scheduleHide() }
+                    })
+                .tint(Color(red: 1.0, green: 0.827, blue: 0.42))
+                Text(clock(model.engine.playerDuration))
+                    .font(.caption.bold()).foregroundColor(.white).frame(width: 52)
+            }
+            HStack(spacing: 8) {
+                ctl("上一集", enabled: model.playIndex > 0) { model.playPrevious() }
+                ctl("⏪ 10秒") { model.engine.seekBy(-10) }
+                Button { model.engine.togglePlay() } label: {
+                    Text(model.engine.playerPaused ? "▶ 播放" : "⏸ 暫停")
+                        .font(.title3.bold()).frame(minWidth: 128, minHeight: 72)
+                        .background(Color(red: 1.0, green: 0.827, blue: 0.42))
+                        .foregroundColor(kInk).cornerRadius(18)
+                }
+                ctl("10秒 ⏩") { model.engine.seekBy(10) }
+                ctl("下一集", enabled: model.playIndex + 1 < model.playlist.count) { model.playNext(auto: false) }
             }
         }
-        .onTapGesture { withAnimation { showControls.toggle() } }
-        .statusBarHidden(true)
+        .padding(12)
+        .background(Color.black.opacity(0.65)).cornerRadius(20)
+    }
+
+    func ctl(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button { action(); scheduleHide() } label: {
+            Text(title).font(.headline.bold())
+                .frame(minWidth: 84, minHeight: 72)
+                .background(Color.white.opacity(0.18)).foregroundColor(.white)
+                .cornerRadius(18)
+        }
+        .opacity(enabled ? 1 : 0.35).disabled(!enabled)
+    }
+
+    func clock(_ t: Double) -> String {
+        guard t.isFinite, t >= 0 else { return "0:00" }
+        let s = Int(t); return String(format: "%d:%02d", s / 60, s % 60)
+    }
+    func toggleControls() {
+        withAnimation { showControls.toggle() }
+        if showControls { scheduleHide() } else { hideTask?.cancel() }
+    }
+    func scheduleHide() {
+        hideTask?.cancel()
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if !Task.isCancelled && !scrubbing { withAnimation { showControls = false } }
+        }
     }
 }
 

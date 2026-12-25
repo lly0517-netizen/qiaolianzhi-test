@@ -38,6 +38,9 @@
       ...(tile && tile !== element ? query('picture img', tile) : [])
     ];
     for (const img of new Set(images)) {
+      // 官網 default placeholder（棕色圓）不是封面：跳過，寧可無圖顯示小圖示+大字
+      const raw = (img.getAttribute('data-src') || img.currentSrc || img.getAttribute('src') || '').toLowerCase();
+      if (img.classList.contains('default-img') || /default|placeholder|no[-_]?image|blank/.test(raw)) continue;
       const url = imageUrl(img.getAttribute('data-src')) ||
         imageUrl(img.currentSrc) || imageUrl(img.getAttribute('src'));
       if (url) return url;
