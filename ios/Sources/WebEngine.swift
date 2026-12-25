@@ -39,9 +39,10 @@ final class WebEngine: NSObject, ObservableObject {
         webView.scrollView.bounces = false
         if let url = Bundle.main.url(forResource: "catalog", withExtension: "js"),
            let body = try? String(contentsOf: url, encoding: .utf8) {
-            // 盒子版 monthly-covers.json 本機缺檔，先用空對照（catalogScriptLite 同做法）；
-            // 封面改由頁面 thumb() 擷取，缺圖時 UI 顯示色塊。
-            catalogScript = "(function(monthlyCovers){\n" + body + "\n})({});"
+            // 盒子 APK 真素材 monthly-covers.json（335 筆 edition-YYYYMM → S3 封面）
+            let covers = Bundle.main.url(forResource: "monthly-covers", withExtension: "json")
+                .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "{}"
+            catalogScript = "(function(monthlyCovers){\n" + body + "\n})(" + covers + ");"
         } else {
             log("catalog.js 不在 bundle，目錄擷取會失敗")
         }

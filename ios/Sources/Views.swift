@@ -22,23 +22,10 @@ struct HomeView: View {
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(kCategories) { cat in
                         Button { model.openCategory(cat) } label: {
-                            // 盒子原版：橫式膠囊卡，圖示左、名稱白字在彩色膠囊內、副標深色字在下方
+                            // 盒子 APK 真圖 art_*（455x184，含角色+膠囊+名稱），整張顯示不重疊標題
                             VStack(spacing: 10) {
-                                HStack(spacing: -14) {
-                                    Image(cat.icon).resizable().scaledToFit()
-                                        .frame(width: sizeClass == .regular ? 104 : 68,
-                                               height: sizeClass == .regular ? 104 : 68)
-                                        .zIndex(1)
-                                    Text(cat.title)
-                                        .font(.system(size: sizeClass == .regular ? 28 : 19, weight: .heavy))
-                                        .foregroundColor(.white)
-                                        .lineLimit(1).minimumScaleFactor(0.6)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: sizeClass == .regular ? 72 : 52)
-                                        .padding(.leading, 16)
-                                        .background(cat.pill)
-                                        .clipShape(Capsule())
-                                }
+                                Image(cat.icon).resizable().scaledToFit()
+                                    .frame(maxWidth: .infinity)
                                 Text(cat.detail)
                                     .font(sizeClass == .regular ? .title3 : .subheadline)
                                     .foregroundColor(kInk)
@@ -150,10 +137,9 @@ struct CatalogView: View {
         let hasRealImage = item.image.flatMap { URL(string: $0) }.map { $0.scheme == "https" && $0.host != nil } ?? false
         VStack(spacing: 8) {
             if isEdition {
-                // 每版本不同色+角色符號（盒子 art_edition_1..5 本機缺檔，以原版 EDITION_COLORS 區分）
-                Image(systemName: Self.editionSymbols[index % Self.editionSymbols.count])
-                    .font(.system(size: 56)).foregroundColor(kInkSoft)
-                    .frame(height: 84)
+                // 盒子 APK 真圖 art_edition_1..5（edition_1..5 imageset）
+                Image("edition_\(index % 5 + 1)")
+                    .resizable().scaledToFit().frame(height: 110)
             } else if isYear {
                 Image(systemName: "calendar").font(.system(size: 40)).foregroundColor(kInkSoft)
                 Text(item.name).font(.system(size: 34, weight: .heavy)).foregroundColor(kInk)
