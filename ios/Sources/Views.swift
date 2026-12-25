@@ -222,6 +222,9 @@ struct PlayerView: View {
         .statusBarHidden(true)
         .onAppear { scheduleHide(); model.engine.startPlayerPolling() }
         .onDisappear { hideTask?.cancel(); model.engine.stopPlayerPolling() }
+        // 播放結束/錯誤：自動顯示控制列且不自動隱藏，避免家長被困在黑畫面
+        .onChange(of: model.engine.playerEndedSignal) { _ in revealControls() }
+        .onChange(of: model.engine.playerErrorSignal) { _ in revealControls() }
     }
 
     var bottomBar: some View {
@@ -271,6 +274,10 @@ struct PlayerView: View {
     func clock(_ t: Double) -> String {
         guard t.isFinite, t >= 0 else { return "0:00" }
         let s = Int(t); return String(format: "%d:%02d", s / 60, s % 60)
+    }
+    func revealControls() {
+        hideTask?.cancel()   // 結束/錯誤後不排自動隱藏
+        withAnimation { showControls = true }
     }
     func toggleControls() {
         withAnimation { showControls.toggle() }

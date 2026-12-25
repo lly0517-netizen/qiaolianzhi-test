@@ -9,7 +9,12 @@ final class WebEngine: NSObject, ObservableObject {
     @Published var playerTime = 0.0
     @Published var playerDuration = 0.0
     @Published var playerPaused = true
+    // 計數器當訊號：播放結束/錯誤時 PlayerView 據此自動顯示控制列（且不自動隱藏）
+    @Published var playerEndedSignal = 0
+    @Published var playerErrorSignal = 0
     private var pollTask: Task<Void, Never>?
+    private var pollSawEnded = false
+    private var pollSawError = false
     var onVideoEnded: (@MainActor () -> Void)?
     var onVideoPlaying: (@MainActor () -> Void)?
 
@@ -110,6 +115,7 @@ final class WebEngine: NSObject, ObservableObject {
                 Task { @MainActor in try? await Task.sleep(nanoseconds: 250_000_000); self.preparePlayer(attempt: attempt + 1) }
             } else {
                 self.log("播放器準備失敗（compactPlayer 找不到播放器）")
+                self.playerErrorSignal += 1   // 錯誤時自動顯示控制列，讓家長能返回/換集
             }
         }
     }
@@ -135,11 +141,16 @@ final class WebEngine: NSObject, ObservableObject {
         stopPlayerPolling()
         pollTask = Task { @MainActor in
             while !Task.isCancelled {
-                let js = "(() => { const v = \(Self.videoJS); return v ? [v.currentTime||0, isFinite(v.duration)?v.duration:0, v.paused?1:0].join(':') : ''; })()"
+                let js = "(() => { const v = \(Self.videoJS); return v ? [v.currentTime||0, isFinite(v.duration)?v.duration:0, v.paused?1:0, v.ended?1:0, v.error?1:0].join(':') : ''; })()"
                 if let r = try? await webView.evaluateJavaScript(js), let str = r as? String {
                     let parts = str.split(separator: ":").compactMap { Double($0) }
-                    if parts.count == 3 {
+                    if parts.count == 5 {
                         playerTime = parts[0]; playerDuration = parts[1]; playerPaused = parts[2] > 0
+                        // ended 事件漏接（iframe 等）時輪詢補判，只觸發一次
+                        if parts[3] > 0 && !pollSawEnded { pollSawEnded = true; playerEndedSignal += 1 }
+                        if parts[3] == 0 { pollSawEnded = false }
+                        if parts[4] > 0 && !pollSawError { pollSawError = true; playerErrorSignal += 1 }
+                        if parts[4] == 0 { pollSawError = false }
                     }
                 }
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -202,7 +213,11 @@ final class WebEngine: NSObject, ObservableObject {
             guard now.timeIntervalSince(lastEndedAt) > 2 else { return }
             lastEndedAt = now
             log("影片 ended")
+            playerEndedSignal += 1   // 先顯示控制列，再自動下一集/回列表
             onVideoEnded?()
+        case "error":
+            log("影片 error")
+            playerErrorSignal += 1
         case "playing":
             onVideoPlaying?()
         default: break
@@ -216,6 +231,7 @@ final class WebEngine: NSObject, ObservableObject {
       const post = m => { try { window.webkit.messageHandlers.chiaohu.postMessage(m); } catch (_) {} };
       document.addEventListener('ended', e => { if (e.target instanceof HTMLVideoElement) post({type:'ended'}); }, true);
       document.addEventListener('playing', e => { if (e.target instanceof HTMLVideoElement) post({type:'playing'}); }, true);
+      document.addEventListener('error', e => { if (e.target instanceof HTMLVideoElement) post({type:'error'}); }, true);
       window.__iosFetch = (kind, year, token) => {
         if (window.top !== window) return;
         let done = false, stable = 0, last = '', timer = 0;
