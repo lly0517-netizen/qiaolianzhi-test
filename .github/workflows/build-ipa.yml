@@ -3,7 +3,7 @@ on: [workflow_dispatch]
 jobs:
   build:
     defaults: {run: {working-directory: ios}}
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
